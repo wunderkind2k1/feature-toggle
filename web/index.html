@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feature Toggle Demo</title>
+    <script src="wasm_exec.js"></script>
+    <style>
+        body {
+            font-family: system-ui, sans-serif;
+            padding: 2rem;
+            max-width: 800px;
+            margin: 0 auto;
+            background: #f0f2f5;
+        }
+
+        .card {
+            background: white;
+            padding: 2rem;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .status {
+            margin-bottom: 1rem;
+            padding: 1rem;
+            background: #e3f2fd;
+            border-radius: 4px;
+        }
+
+        .feature {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .feature:last-child {
+            border-bottom: none;
+        }
+
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-weight: bold;
+        }
+
+        .badge.true {
+            background: #e8f5e9;
+            color: #2e7d32;
+        }
+
+        .badge.false {
+            background: #ffebee;
+            color: #c62828;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h1>Feature Toggle Demo (WASM)</h1>
+        <div class="status" id="status">Loading WASM...</div>
+        <pre id="logs"
+            style="background:#333; color:#fff; padding:1rem; height:150px; overflow:auto; font-size:12px;"></pre>
+
+        <div id="features">
+            <!-- Features will be populated here -->
+        </div>
+    </div>
+
+    <script>
+        const logDiv = document.getElementById('logs');
+        function log(msg, type = 'info') {
+            logDiv.textContent += `[${type}] ${msg}\n`;
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+        const oldLog = console.log;
+        const oldError = console.error;
+        console.log = function (...args) { log(args.join(' ')); oldLog.apply(console, args); };
+        console.error = function (...args) { log(args.join(' '), 'error'); oldError.apply(console, args); };
+
+        const go = new Go();
+
+        WebAssembly.instantiateStreaming(fetch("main.wasm"), go.importObject).then((result) => {
+            go.run(result.instance);
+
+            const statusEl = document.getElementById('status');
+            statusEl.textContent = "WASM Loaded. Starting fetcher...";
+
+            // Start the manager via the exposed Go function
+            window.featureToggle.start(2000); // 2s interval
+
+            // Poll the UI every second to see changes
+            setInterval(updateUI, 1000);
+        });
+
+        function updateUI() {
+            const keys = ["dark_mode", "beta_features", "max_items"];
+            const container = document.getElementById('features');
+            container.innerHTML = '';
+
+            keys.forEach(key => {
+                // Call the exposed Go function
+                const val = window.featureToggle.get(key);
+
+                const div = document.createElement('div');
+                div.className = 'feature';
+                div.innerHTML = `
+                    <span>${key}</span>
+                    <span class="badge ${val}">${val}</span>
+                `;
+                container.appendChild(div);
+            });
+        }
+    </script>
+</body>
+
+</html>
